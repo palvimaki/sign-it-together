@@ -1,0 +1,17 @@
+{
+  "name": "Sign It Together",
+  "short_name": "Sign Together",
+  "description": "End-to-end encrypted group greeting and memorial cards. No login, no cookies, no tracking.",
+  "start_url": "__BASE_PATH__/",
+  "display": "standalone",
+  "background_color": "#ece7df",
+  "theme_color": "#2d3e38",
+  "icons": [
+    {
+      "src": "__BASE_PATH__/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

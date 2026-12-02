@@ -1,0 +1,13 @@
+services:
+  sign-it-together:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8460:8460"
+    volumes:
+      - ./data:/data
+    environment:
+      SIT_HOST: "0.0.0.0"
+      SIT_PORT: "8460"
+      SIT_DATA_DIR: "/data"
+      SIT_TTL_DAYS: "90"

@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="description" content="Create private, end-to-end encrypted group greeting and memorial cards signed by hand. No login, no cookies, no tracking. Open source.">
+  <meta name="theme-color" content="#2d3e38">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sign It Together">
+  <title>Sign It Together</title>
+  <link rel="icon" href="__BASE_PATH__/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="__BASE_PATH__/manifest.webmanifest">
+  <link rel="stylesheet" href="__BASE_PATH__/static/styles.css?v=1">
+</head>
+<body data-base-path="__BASE_PATH__">
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="topbar-brand" id="topbar-brand" href="__BASE_PATH__/">
+          <img class="topbar-logo" src="__BASE_PATH__/favicon.svg" alt="" aria-hidden="true">
+          <div class="topbar-brand-text">
+            <span class="topbar-title" id="topbar-title" data-i18n="brand">Sign It Together</span>
+            <span class="topbar-meta" id="sig-count-badge"></span>
+          </div>
+        </a>
+
+        <div class="topbar-actions">
+          <select class="lang-select" id="lang-select" aria-label="Language"></select>
+          <button type="button" class="btn btn-ghost btn-sm icon-pill hidden" id="btn-help" data-i18n-title="nav.help" aria-label="Guide">?</button>
+          <a class="btn btn-ghost btn-sm hidden" id="btn-new-card" href="__BASE_PATH__/" data-i18n="nav.newCard">New card</a>
+          <button type="button" class="btn btn-primary btn-sm hidden" id="btn-sign-top" data-i18n="nav.signCard">Sign card</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Error / Missing Key / Expired State -->
+    <section class="error-state hidden" id="error-state">
+      <div class="error-card">
+        <h1 id="error-title"></h1>
+        <p id="error-message"></p>
+        <a class="btn btn-primary" href="__BASE_PATH__/" data-i18n="card.backHome">Create a new card</a>
+      </div>
+    </section>
+
+    <main class="workspace" id="workspace">
+      <section class="stage-column">
+        <div class="privacy-pill" id="privacy-pill" data-i18n="privacy.badge">
+          End-to-end encrypted · No login · No cookies
+        </div>
+
+        <div class="status-banner hidden" id="closed-banner" data-i18n="card.closedBanner">
+          Signing is closed for this card. Thank you to everyone who signed.
+        </div>
+
+        <div class="placement-hint hidden" id="placement-hint"></div>
+
+        <div class="card-frame" id="card-frame">
+          <canvas id="card-canvas" aria-label="Group card"></canvas>
+        </div>
+
+        <!-- Placement bar (sits cleanly below the card, never overlapping signatures) -->
+        <div class="floating-bar hidden" id="placement-bar">
+          <div class="floating-sliders">
+            <label class="slider-group">
+              <span data-i18n="place.size">Size</span>
+              <input type="range" id="place-scale" min="0.10" max="0.44" step="0.01" value="0.22">
+            </label>
+            <label class="slider-group">
+              <span data-i18n="place.angle">Angle</span>
+              <input type="range" id="place-rotation" min="-15" max="15" step="0.5" value="0">
+            </label>
+          </div>
+          <div class="floating-buttons" id="placement-new-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-redraw" data-i18n="place.redraw">Redraw</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-place" data-i18n="place.cancel">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-sig" data-i18n="place.save">Save</button>
+          </div>
+          <div class="floating-buttons hidden" id="placement-edit-actions">
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="btn-delete-selected" data-i18n="place.delete">Delete</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-done-edit" data-i18n="place.done">Done</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-edit" data-i18n="place.save">Save</button>
+          </div>
+        </div>
+
+        <!-- Single compact row of signing actions (shown in card view) -->
+        <div class="signer-cta-bar hidden" id="signer-cta-bar">
+          <div class="signer-cta-actions">
+            <button type="button" class="btn btn-primary" id="btn-sign-bottom" data-i18n="card.btnDraw">Draw name</button>
+            <button type="button" class="btn btn-secondary" id="btn-camera-bottom">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                <circle cx="12" cy="13" r="4"/>
+              </svg>
+              <span data-i18n="card.btnCamera">Camera</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-upload-bottom" data-i18n="card.btnFile">File</button>
+          </div>
+          <p class="signer-hint" id="signer-hint" data-i18n="card.hintDefault">
+            Draw your signature, snap a photo on paper, or drop an image file.
+          </p>
+        </div>
+      </section>
+
+      <!-- Instant Builder Panel (shown on homepage /) -->
+      <aside class="side-panel hidden" id="builder-panel" aria-label="Card builder">
+        <div class="panel-card">
+          <h1 class="builder-heading" data-i18n="builder.title">Create a group card in seconds</h1>
+          <p class="panel-sub" data-i18n="builder.sub">Pick an occasion, customize the message or add a photo, then share one private link or QR code.</p>
+
+          <div class="field">
+            <span data-i18n="builder.occasion">Occasion</span>
+            <div class="occasion-grid" id="builder-occasions"></div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <span data-i18n="builder.theme">Paper & tone</span>
+              <div class="theme-dots" id="builder-themes"></div>
+            </div>
+            <label class="field">
+              <span data-i18n="builder.orientation">Orientation</span>
+              <select id="b-orientation">
+                <option value="portrait" data-i18n="builder.portrait">Portrait</option>
+                <option value="landscape" data-i18n="builder.landscape">Landscape</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="field">
+            <span data-i18n="builder.photo">Cover photo (optional)</span>
+            <input type="file" id="b-photo-input" class="hidden" accept="image/*">
+            <div class="photo-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-b-photo" data-i18n="builder.addPhoto">Add photo</button>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-b-photo-remove" data-i18n="builder.removePhoto">Remove</button>
+              <select id="b-photo-style" class="compact-select hidden" aria-label="Photo framing">
+                <option value="framed" data-i18n="builder.photoFramed">Framed</option>
+                <option value="bleed" data-i18n="builder.photoBleed">Full width</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="field">
+            <span data-i18n="builder.heading">Heading</span>
+            <input type="text" id="b-heading" maxlength="160" data-i18n-placeholder="builder.headingPh">
+          </label>
+
+          <label class="field">
+            <span data-i18n="builder.subtitle">Subtitle or date (optional)</span>
+            <input type="text" id="b-subtitle" maxlength="160" data-i18n-placeholder="builder.subtitlePh">
+          </label>
+
+          <label class="field">
+            <span data-i18n="builder.body">Message</span>
+            <textarea id="b-body" rows="3" maxlength="1200" data-i18n-placeholder="builder.bodyPh"></textarea>
+          </label>
+
+          <div class="field-row align-center">
+            <label class="field">
+              <span data-i18n="builder.textSize">Text size</span>
+              <select id="b-text-scale">
+                <option value="small" data-i18n="builder.sizeSmall">Small</option>
+                <option value="normal" selected data-i18n="builder.sizeNormal">Normal</option>
+                <option value="large" data-i18n="builder.sizeLarge">Large</option>
+              </select>
+            </label>
+            <label class="checkbox-field top-pad">
+              <input type="checkbox" id="b-body-italic">
+              <span data-i18n="builder.italic">Italic message</span>
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-lg btn-full" id="btn-create-card" data-i18n="builder.createBtn">
+            Create private links →
+          </button>
+        </div>
+
+        <div class="panel-card hidden" id="recent-cards-box">
+          <div class="panel-heading-row">
+            <h2 class="panel-heading" data-i18n="builder.recentTitle">Your recent cards on this device</h2>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-device" data-i18n="builder.clearDevice">Clear browser data</button>
+          </div>
+          <ul class="recent-list" id="recent-cards-list"></ul>
+        </div>
+      </aside>
+
+      <!-- Organizer Panel (shown ONLY when valid #a= admin capability is verified) -->
+      <aside class="side-panel hidden" id="admin-panel" aria-label="Organizer panel">
+        <div class="panel-card">
+          <h2 class="panel-heading" data-i18n="admin.shareHeading">Share signing link & QR</h2>
+          <p class="panel-sub" data-i18n="admin.shareSub">Friends can sign without logging in. Only people with this link can decrypt the card.</p>
+          <div class="share-box">
+            <input type="text" id="share-url-input" readonly>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-link" data-i18n="created.copy">Copy</button>
+          </div>
+          <div class="btn-row-2">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-invite" data-i18n="admin.copyInvite">Copy invite message</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-show-qr" data-i18n="admin.showQr">Show QR code</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-heading" data-i18n="admin.settingsHeading">Card text & style</h2>
+          <form id="card-settings-form" class="settings-form">
+            <div class="field-row">
+              <div class="field">
+                <span data-i18n="builder.theme">Paper & tone</span>
+                <div class="theme-dots" id="admin-themes"></div>
+              </div>
+              <label class="field">
+                <span data-i18n="builder.orientation">Orientation</span>
+                <select id="a-orientation">
+                  <option value="portrait" data-i18n="builder.portrait">Portrait</option>
+                  <option value="landscape" data-i18n="builder.landscape">Landscape</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field">
+              <span data-i18n="builder.photo">Cover photo (optional)</span>
+              <input type="file" id="a-photo-input" class="hidden" accept="image/*">
+              <div class="photo-row">
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-a-photo" data-i18n="builder.addPhoto">Add photo</button>
+                <button type="button" class="btn btn-ghost btn-xs hidden" id="btn-a-photo-remove" data-i18n="builder.removePhoto">Remove</button>
+                <select id="a-photo-style" class="compact-select">
+                  <option value="framed" data-i18n="builder.photoFramed">Framed</option>
+                  <option value="bleed" data-i18n="builder.photoBleed">Full width</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="field">
+              <span data-i18n="builder.heading">Heading</span>
+              <input type="text" id="a-heading" maxlength="160">
+            </label>
+            <label class="field">
+              <span data-i18n="builder.subtitle">Subtitle or date (optional)</span>
+              <input type="text" id="a-subtitle" maxlength="160">
+            </label>
+            <label class="field">
+              <span data-i18n="builder.body">Message</span>
+              <textarea id="a-body" rows="3" maxlength="1200"></textarea>
+            </label>
+
+            <div class="field-row align-center">
+              <label class="field">
+                <span data-i18n="builder.textSize">Text size</span>
+                <select id="a-text-scale">
+                  <option value="small" data-i18n="builder.sizeSmall">Small</option>
+                  <option value="normal" data-i18n="builder.sizeNormal">Normal</option>
+                  <option value="large" data-i18n="builder.sizeLarge">Large</option>
+                </select>
+              </label>
+              <label class="checkbox-field top-pad">
+                <input type="checkbox" id="a-body-italic">
+                <span data-i18n="builder.italic">Italic message</span>
+              </label>
+            </div>
+
+            <label class="checkbox-field">
+              <input type="checkbox" id="a-is-open">
+              <span data-i18n="admin.openToggle">Signing open via link</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-full" id="btn-save-settings" data-i18n="admin.saveSettings">
+              Save encrypted changes
+            </button>
+          </form>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-heading" data-i18n="admin.exportHeading">Download print files</h2>
+          <p class="panel-sub" data-i18n="admin.exportSub">Rendered 100% locally in your browser at 300 DPI — zero server access.</p>
+          <div class="download-grid">
+            <button type="button" class="btn btn-primary btn-sm" id="dl-pdf-a4" data-i18n="admin.pdfA4">PDF (A4)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="dl-pdf-a5" data-i18n="admin.pdfA5">PDF (A5)</button>
+            <button type="button" class="btn btn-secondary btn-sm span-2" id="dl-pdf-2p" data-i18n="admin.pdf2p">2-Page PDF (Cover + Names)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="dl-png-a4" data-i18n="admin.pngA4">PNG (A4, 300 DPI)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="dl-png-trans" data-i18n="admin.pngTrans">Names only (PNG)</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-heading-row">
+            <h2 class="panel-heading" id="admin-sigs-heading">Signatures (0)</h2>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-auto-layout" data-i18n="admin.autoLayout">Auto-arrange</button>
+          </div>
+          <p class="panel-sub" data-i18n="admin.sigsSub">Click a signature below or on the card to move, resize, or delete it.</p>
+          <ul class="sig-list" id="admin-sig-list"></ul>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-heading" data-i18n="admin.privacyHeading">Privacy & expiry</h2>
+          <p class="panel-sub" id="admin-expiry-text"></p>
+          <button type="button" class="btn btn-ghost btn-sm btn-full" id="btn-admin-slip" data-i18n="admin.saveSlip">Download organizer link backup</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm btn-full" id="btn-delete-card" data-i18n="admin.deleteCard">Delete card permanently</button>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      <span data-i18n="footer.privacy">Zero-knowledge E2EE · No login · No cookies · Open source (MIT)</span>
+      <a href="https://github.com/palvimaki/sign-it-together" target="_blank" rel="noopener" data-i18n="nav.github">Open source</a>
+    </footer>
+  </div>
+
+  <!-- Signature Modal (Draw or Photo / Drop / Camera) -->
+  <div class="modal-backdrop hidden" id="pad-modal" role="dialog" aria-modal="true" aria-labelledby="pad-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="pad-modal-title" data-i18n="modal.drawTitle">Draw your signature</h2>
+          <p class="modal-sub" id="pad-modal-sub" data-i18n="modal.drawSub">Write with your finger, stylus, or mouse — or drop a signature image.</p>
+        </div>
+        <button type="button" class="icon-close" id="btn-close-pad" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="mode-tab active" id="tab-mode-draw" data-mode="draw" role="tab" aria-selected="true" data-i18n="modal.tabDraw">Draw</button>
+        <button type="button" class="mode-tab" id="tab-mode-image" data-mode="image" role="tab" aria-selected="false" data-i18n="modal.tabImage">Photo / File</button>
+      </div>
+
+      <div id="pad-draw-section" class="modal-mode-section">
+        <div class="pad-wrap" id="pad-wrap">
+          <canvas id="pad-canvas"></canvas>
+          <div class="pad-baseline" aria-hidden="true"></div>
+          <div class="pad-placeholder" id="pad-placeholder" data-i18n="modal.padPh">Sign here</div>
+        </div>
+
+        <div class="pad-toolbar">
+          <div class="tool-group" role="radiogroup">
+            <button type="button" class="ink-dot ink-graphite active" data-color="#1D232A" data-i18n-title="ink.graphite"></button>
+            <button type="button" class="ink-dot ink-navy" data-color="#1B3252" data-i18n-title="ink.navy"></button>
+            <button type="button" class="ink-dot ink-forest" data-color="#1E3A2F" data-i18n-title="ink.forest"></button>
+            <button type="button" class="ink-dot ink-sepia" data-color="#4B3626" data-i18n-title="ink.sepia"></button>
+          </div>
+          <div class="tool-group width-pills" role="radiogroup">
+            <button type="button" class="pill" data-width="0.78" data-i18n="modal.thin">Thin</button>
+            <button type="button" class="pill active" data-width="1.0" data-i18n="modal.medium">Medium</button>
+            <button type="button" class="pill" data-width="1.32" data-i18n="modal.bold">Bold</button>
+          </div>
+          <div class="tool-group">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-pad-undo" data-i18n="modal.undo">Undo</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-pad-clear" data-i18n="modal.clear">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pad-image-section" class="modal-mode-section hidden">
+        <input type="file" id="img-file-input" class="hidden" accept="image/*">
+        <input type="file" id="img-camera-input" class="hidden" accept="image/*" capture="environment">
+
+        <div class="img-dropzone" id="img-dropzone" tabindex="0" role="button">
+          <div class="img-dropzone-empty" id="img-dropzone-empty">
+            <div class="img-drop-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-img-camera" data-i18n="modal.takePhoto">Take photo</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-img-browse" data-i18n="modal.chooseFile">Choose file</button>
+            </div>
+            <div class="img-drop-title" data-i18n="modal.orDrop">Or drop a signature image here</div>
+            <div class="img-drop-hint" data-i18n="modal.imgHint">Write on white paper and take a photo — the paper background is removed automatically.</div>
+          </div>
+
+          <div class="img-preview-wrap hidden" id="img-preview-wrap">
+            <canvas id="img-preview-canvas"></canvas>
+            <div class="img-crop-guide" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="img-status-msg hidden" id="img-status-msg"></div>
+
+        <div class="img-controls hidden" id="img-controls">
+          <div class="img-framing-row">
+            <label class="slider-group img-zoom-group">
+              <span data-i18n="modal.zoom">Zoom</span>
+              <input type="range" id="img-zoom" min="0.5" max="8" step="0.05" value="1">
+            </label>
+            <div class="tool-group">
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-img-center" data-i18n="modal.center">Center</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-img-rotate" data-i18n="modal.rotate">Rotate 90°</button>
+            </div>
+          </div>
+          <div class="img-framing-hint" data-i18n="modal.framingHint">
+            Drag to move, pinch or slide to zoom — only the area inside the frame is placed.
+          </div>
+
+          <div class="pad-toolbar">
+            <div class="tool-group" role="radiogroup">
+              <button type="button" class="img-ink-dot img-ink-original" data-img-color="original" data-i18n="ink.original">Orig.</button>
+              <button type="button" class="img-ink-dot ink-graphite active" data-img-color="#1D232A" data-i18n-title="ink.graphite"></button>
+              <button type="button" class="img-ink-dot ink-navy" data-img-color="#1B3252" data-i18n-title="ink.navy"></button>
+              <button type="button" class="img-ink-dot ink-forest" data-img-color="#1E3A2F" data-i18n-title="ink.forest"></button>
+              <button type="button" class="img-ink-dot ink-sepia" data-img-color="#4B3626" data-i18n-title="ink.sepia"></button>
+            </div>
+            <div class="tool-group">
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-img-retake" data-i18n="modal.retake">Retake</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-img-change" data-i18n="modal.changeFile">Change file</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btn-img-clear" data-i18n="modal.removeImg">Remove</button>
+            </div>
+          </div>
+
+          <div class="img-bg-row">
+            <label class="checkbox-field">
+              <input type="checkbox" id="img-remove-bg" checked>
+              <span data-i18n="modal.removeBg">Remove paper background</span>
+            </label>
+            <label class="slider-group img-threshold-group" id="img-threshold-group">
+              <span data-i18n="modal.bgStrength">Cleanup strength</span>
+              <input type="range" id="img-threshold" min="10" max="90" step="1" value="48">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="pad-name-row">
+        <label class="field">
+          <span data-i18n="modal.signerName">Your name (optional, visible to organizer only)</span>
+          <input type="text" id="pad-signer-name" maxlength="80" data-i18n-placeholder="modal.signerPh" autocomplete="name">
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-pad-cancel" data-i18n="place.cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-pad-next" disabled data-i18n="modal.next">Place on card →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-Creation Share & Private Link Backup Modal -->
+  <div class="modal-backdrop hidden" id="created-modal" role="dialog" aria-modal="true" aria-labelledby="created-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="created-title" data-i18n="created.title">Your encrypted card is ready!</h2>
+          <p class="modal-sub" data-i18n="created.sub">Everything is encrypted in your browser. Save your private organizer link now — we cannot recover it.</p>
+        </div>
+        <button type="button" class="icon-close" id="btn-close-created" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="qr-hero">
+        <canvas id="created-qr-canvas"></canvas>
+        <button type="button" class="btn btn-ghost btn-xs" id="btn-created-dl-qr" data-i18n="created.downloadQr">Save QR (PNG)</button>
+      </div>
+
+      <div class="field">
+        <span data-i18n="created.shareLabel">1. Share with friends (signing link)</span>
+        <div class="share-box">
+          <input type="text" id="created-share-url" readonly>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-created-copy-share" data-i18n="created.copy">Copy</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" id="btn-created-copy-invite" data-i18n="created.copyInvite">Copy ready message</button>
+      </div>
+
+      <div class="field admin-secret-box">
+        <span data-i18n="created.adminLabel">2. Your private organizer link (keep secret)</span>
+        <div class="share-box">
+          <input type="text" id="created-admin-url" readonly>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-created-copy-admin" data-i18n="created.copy">Copy</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" id="btn-created-slip" data-i18n="created.downloadSlip">Save backup (.txt)</button>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary btn-full" id="btn-created-open" data-i18n="created.openCard">Open my card →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Share Modal (from organizer panel) -->
+  <div class="modal-backdrop hidden" id="qr-modal" role="dialog" aria-modal="true">
+    <div class="modal-sheet modal-compact">
+      <div class="modal-header">
+        <h2 data-i18n="admin.showQr">Show QR code</h2>
+        <button type="button" class="icon-close" id="btn-close-qr" aria-label="Close">&times;</button>
+      </div>
+      <div class="qr-hero">
+        <canvas id="share-qr-canvas"></canvas>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-full" id="btn-share-dl-qr" data-i18n="created.downloadQr">Save QR (PNG)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- luontoretki.fi-style First-Visit Welcome & Language Modal -->
+  <div class="modal-backdrop hidden" id="welcome-modal" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="modal-sheet modal-welcome">
+      <h2 id="welcome-title" data-i18n="welcome.title">Welcome to Sign It Together</h2>
+      <div class="welcome-langs" id="welcome-langs" role="group" aria-label="Language"></div>
+      <p class="welcome-p" data-i18n="welcome.p1"></p>
+      <p class="welcome-p welcome-em" data-i18n="welcome.p2"></p>
+      <p class="welcome-once" data-i18n="welcome.once"></p>
+      <div class="welcome-actions">
+        <button type="button" class="btn btn-primary btn-full" id="btn-welcome-start" data-i18n="welcome.startTour">Quick 3-step guide →</button>
+        <button type="button" class="btn btn-ghost btn-full" id="btn-welcome-skip" data-i18n="welcome.skip">Jump right in</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Spotlight Guided Tour Overlay -->
+  <div class="tour-backdrop hidden" id="tour-backdrop"></div>
+  <div class="tour-card hidden" id="tour-card" role="dialog" aria-modal="false">
+    <div class="tour-step-label" id="tour-step-label"></div>
+    <h3 class="tour-title" id="tour-title"></h3>
+    <p class="tour-body" id="tour-body"></p>
+    <div class="tour-actions">
+      <button type="button" class="btn btn-ghost btn-xs" id="btn-tour-close" data-i18n="tour.skip">Close</button>
+      <button type="button" class="btn btn-primary btn-xs" id="btn-tour-next" data-i18n="tour.next">Next →</button>
+    </div>
+  </div>
+
+  <!-- Full-page drag-and-drop overlay -->
+  <div class="page-drop-overlay hidden" id="page-drop-overlay" aria-hidden="true">
+    <div class="page-drop-box">
+      <div class="page-drop-title" data-i18n="card.dropTitle">Drop your signature image here</div>
+      <div class="page-drop-sub" data-i18n="card.dropSub">Paper background is removed automatically before placing.</div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="__BASE_PATH__/static/js/app.js?v=1"></script>
+</body>
+</html>
